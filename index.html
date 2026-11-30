@@ -293,11 +293,8 @@ select, input[type=date], input[type=text], input[type=search] { padding: 6px 8p
 .card h3 { margin: 0 0 9px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 .card h3 small { font-weight: 500; color: var(--muted); font-size: 10.5px; }
 .side-ver { color: var(--muted); font-size: 9.5px; opacity: .85; }
-.f-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
-           border: 1px solid var(--border); background: var(--panel); border-radius: 6px;
-           padding: 6px 10px; font-size: 12px; }
-.f-check:hover { background: var(--gray-chip); }
-.f-check input { margin: 0; accent-color: var(--brand); }
+.btn-sec[aria-pressed="true"] { background: var(--brand); color: var(--tx-naranja); border-color: var(--brand); }
+.btn-sec[aria-pressed="true"]:hover { background: var(--brand-dark); }
 .pin-promo { background: var(--brand); color: var(--tx-naranja); border-radius: 999px;
              padding: 1px 6px; font-size: 9.5px; font-weight: 800; white-space: nowrap; }
 #t-web td:nth-child(6) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -508,8 +505,9 @@ h1, h2, h3, .card > h3, .k-lbl { text-wrap: balance; }
     <div class="f-group"><label for="f-desde">Desde</label><input type="date" id="f-desde" name="desde" onchange="aplicar()"></div>
     <div class="f-group"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta" name="hasta" onchange="aplicar()"></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span>
-      <label class="f-check" for="f-promo" title="Deja sólo las facturas cuya nota dice Black Friday">
-        <input type="checkbox" id="f-promo" name="promo" onchange="aplicar()"> 🏷️ Black Friday</label></div>
+      <button type="button" class="btn btn-sec" id="f-promo" aria-pressed="false"
+        title="Deja sólo las facturas cuya nota dice Black Friday"
+        onclick="alternarPromo()">Black Friday</button></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn btn-sec" onclick="limpiarFiltros()">Limpiar</button></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn" onclick="iniciar()">🔄 Actualizar</button></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn btn-sec" onclick="exportarExcel()">⬇ Excel</button></div>
@@ -814,7 +812,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · filtro Black Friday";
+const VERSION_INFORME = "2026-11-30 · Black Friday como botón";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -1743,7 +1741,7 @@ function limpiarFiltros() {
   document.getElementById("f-mes").value = MES_POR_DEFECTO;
   document.getElementById("f-cliente").value = "";
   document.getElementById("f-doc").value = "factura";
-  document.getElementById("f-promo").checked = false;
+  ponerPromo(false);
   document.getElementById("f-desde").value = "";
   document.getElementById("f-hasta").value = "";
   MULTIS.forEach(([id]) => {
@@ -1899,7 +1897,7 @@ function leerFiltrosDeUI() {
   filtros.anio = document.getElementById("f-anio").value;
   filtros.cliente = document.getElementById("f-cliente").value.trim();
   filtros.doc = document.getElementById("f-doc").value;
-  filtros.promo = document.getElementById("f-promo").checked ? "Black Friday" : "";
+  filtros.promo = document.getElementById("f-promo").getAttribute("aria-pressed") === "true" ? "Black Friday" : "";
   filtros.desde = document.getElementById("f-desde").value;
   filtros.hasta = document.getElementById("f-hasta").value;
   // Un rango de fechas y un mes a la vez se contradicen y el informe queda
@@ -2051,6 +2049,19 @@ function ordenarTabla(idTabla, col) {
 }
 
 // Aplica un filtro al tocar una fila (ej. tocar un vendedor filtra por ese vendedor).
+/* El botón de la promoción se comporta como un interruptor: queda encendido
+   mientras el filtro está puesto, y lo dice con aria-pressed para el lector de
+   pantalla. */
+function ponerPromo(encendido) {
+  const b = document.getElementById("f-promo");
+  if (b) b.setAttribute("aria-pressed", encendido ? "true" : "false");
+}
+function alternarPromo() {
+  if (FILTROS_FIJOS) return;
+  ponerPromo(document.getElementById("f-promo").getAttribute("aria-pressed") !== "true");
+  aplicar();
+}
+
 function filtrarPor(campo, valor) {
   if (FILTROS_FIJOS) return;
   const mapa = { vendedor: "vendedores", canal: "canales", categoria: "categorias", producto: "productos", cliente: "clientes" };
@@ -2102,7 +2113,7 @@ function renderChips() {
   if (filtros.mes) h += '<span class="chip">Mes: <b>' + MESES[+filtros.mes] + '</b>' +
     x("document.getElementById('f-mes').value='';aplicar();") + '</span>';
   if (filtros.promo) h += '<span class="chip">Promo: <b>' + esc(filtros.promo) + '</b>' +
-    x("document.getElementById('f-promo').checked=false;aplicar();") + '</span>';
+    x("ponerPromo(false);aplicar();") + '</span>';
   if (filtros.cliente) h += '<span class="chip">Busca: <b>' + esc(filtros.cliente) + '</b>' +
     x("document.getElementById('f-cliente').value='';aplicar();") + '</span>';
   if (filtros.desde || filtros.hasta) {
