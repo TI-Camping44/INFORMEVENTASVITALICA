@@ -292,6 +292,7 @@ select, input[type=date], input[type=text], input[type=search] { padding: 6px 8p
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 9px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 .card h3 small { font-weight: 500; color: var(--muted); font-size: 10.5px; }
+.card .aclara { margin: -4px 0 9px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* Todo lo que va sobre el naranja de la marca lleva letra marrón oscuro y no
    blanca: el blanco sobre ese naranja se lee flojo (2,7 a 1) y así queda en
@@ -547,6 +548,9 @@ h1, h2, h3, .card > h3, .k-lbl { text-wrap: balance; }
       <div class="card"><h3>Canales de Venta</h3>
         <table id="t-canales"></table></div>
       <div class="card hide" id="card-origen"><h3>De dónde viene la venta <small id="sub-origen"></small></h3>
+        <p class="aclara">Las tres filas no se superponen y suman el total de lo que estás mirando.
+          «Mostrador y vendedor» es todo lo que <b>no</b> entró por la tienda web: lo cargó una persona
+          en Odoo (local, WhatsApp, teléfono, visita al cliente).</p>
         <table id="t-origen"></table></div>
       <div class="card hide" id="card-gym"><h3>🏋️ Convenios por gimnasio <small id="sub-gym"></small></h3>
         <table id="t-gym"></table></div>
@@ -778,7 +782,7 @@ const CUPON_GIMNASIO = {
   "GTCLAM": "GTC Lambaré", "GTCCAM": "GTC Campo Grande",
   "BIGGHER": "BIGG Herrera", "BIGGCEN": "BIGG Century",
   "BIGGPER": "BIGG La Peregrina", "BIGGSEI": "BIGG Seiferheld",
-  "RMLAM": "RM Lambaré"
+  "RMLAM": "RM Lambaré", "MBARETEBOX": "Mbarete Box"
 };
 // 🌐 Las ventas que entran por la tienda web no las vendió nadie: las hizo el
 //    cliente solo. Hasta acá caían en el canal y a nombre de quien confirmara la
@@ -2248,9 +2252,9 @@ function renderOrigen(datos) {
     (total ? pct(v, total).toFixed(1) : "0.0") + '%</td></tr>';
   document.getElementById("t-origen").innerHTML =
     '<thead><tr><th>Origen</th><th class="num w-monto">Neto s/IVA PYG</th><th class="num w-pct">%</th></tr></thead><tbody>' +
-    fila("🏋️ Con cupón de convenio", convenio) +
+    fila("🏋️ Tienda web con cupón de convenio", convenio) +
     fila("🌐 Tienda web sin cupón", web) +
-    fila("🏪 Mostrador / directo", directo) +
+    fila("🏪 Mostrador y vendedor (no vino de la web)", directo) +
     '<tr class="total-row"><td>Total</td><td class="num">' + num(total) + '</td><td class="num">100%</td></tr></tbody>';
 }
 
