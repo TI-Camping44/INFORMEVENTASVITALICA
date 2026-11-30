@@ -803,7 +803,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · Consumidor Final abierto por defecto";
+const VERSION_INFORME = "2026-11-30 · E-commerce dentro de Consumidor Final";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -1660,6 +1660,13 @@ function construirMenu() {
 }
 function irA(pagina, el) {
   if (FILTROS_FIJOS) return;
+  // Un chip de canal puesto a mano en otra página choca con la página nueva:
+  // quedaba "Canal: Consumidor Final" sobre la página Mayorista y no se veía
+  // nada. Al entrar a una página de canal se saca.
+  if (!pagina.startsWith("__") && filtros.canales.length) {
+    filtros.canales = [];
+    sincronizarMultiselects();
+  }
   PAGINA = pagina;
   document.querySelectorAll(".menu-item").forEach(m => m.classList.remove("active"));
   if (el) el.classList.add("active");
@@ -1910,7 +1917,7 @@ function filtrar(ignorarDoc, omitir) {
       if (filtros.doc === "factura" && r.esRemision) return false;
       if (filtros.doc === "remision" && !r.esRemision) return false;
     }
-    if (PAGINA !== "__resumen" && !PAGINA.startsWith("__") && r.canal !== PAGINA) return false;
+    if (PAGINA !== "__resumen" && !PAGINA.startsWith("__") && !canalesDePagina(PAGINA).includes(r.canal)) return false;
     return true;
   });
 }
@@ -1967,7 +1974,10 @@ function aplicarInterno() {
     // En la página de convenios, las líneas de la venta no vienen al caso:
     // lo que se cuenta ahí son las facturas con cupón.
     (esConv ? "" : " · " + num(datos.length) + " líneas de factura" +
-                   (nRem ? " · " + num(nRem) + " entregadas sin facturar" : ""));
+                   (nRem ? " · " + num(nRem) + " entregadas sin facturar" : "")) +
+    // Esta página junta tres equipos de Odoo: si no se dice, el total no cuadra
+    // con el que muestra Odoo para "Consumidor Final" solo.
+    (canalesDePagina(PAGINA).length > 1 ? " · incluye E-commerce y Venta Web" : "");
 
   reflejarUrl(nombrePagina);
   renderChips();
@@ -2105,6 +2115,10 @@ const subTocados = {};           // y cuáles tocó, para no pisarle la decisió
    parte adentro. Es sólo esta tabla — el menú, los KPIs, los objetivos y las
    comisiones siguen viendo los canales tal como vienen de Odoo. */
 const CANAL_PADRE = "Consumidor Final";
+/* La página del menú abarca los tres equipos de Odoo. E-commerce y Venta Web
+   siguen teniendo su propia página, para verlos solos. */
+const CANALES_DE_PAGINA = { "Consumidor Final": ["Consumidor Final", "E-commerce", "Venta Web"] };
+function canalesDePagina(p) { return CANALES_DE_PAGINA[p] || [p]; }
 const CANALES_HIJOS = ["E-commerce", "Venta Web"];
 const NOMBRE_HIJO = {
   "E-commerce": "🛒 E-commerce (marketplaces)",
@@ -2115,8 +2129,9 @@ function canalesParaTabla(datos) {
   const porCanal = agrupar(datos, "canal", true);
   const sub = desgloseCanales(datos);
   const partes = [CANAL_PADRE].concat(CANALES_HIJOS).filter(c => porCanal.some(f => f.clave === c));
-  // Si en esta vista no hay más de un canal de la bolsa, no hay nada que agrupar.
-  if (partes.filter(c => c !== CANAL_PADRE).length === 0) return { filas: porCanal, sub: sub };
+  // Con un solo canal de la bolsa a la vista no hay nada que agrupar: en la
+  // página de E-commerce la tabla decía "Consumidor Final" con un solo hijo.
+  if (partes.length < 2) return { filas: porCanal, sub: sub };
 
   const juntas = porCanal.filter(f => partes.includes(f.clave));
   const suma = c => juntas.reduce((s, f) => s + (f[c] || 0), 0);
