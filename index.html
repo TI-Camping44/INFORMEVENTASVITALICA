@@ -292,6 +292,7 @@ select, input[type=date], input[type=text], input[type=search] { padding: 6px 8p
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 .card h3 { margin: 0 0 9px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 .card h3 small { font-weight: 500; color: var(--muted); font-size: 10.5px; }
+.side-ver { color: var(--muted); font-size: 9.5px; opacity: .85; }
 .card .aclara { margin: -4px 0 9px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* Todo lo que va sobre el naranja de la marca lleva letra marrón oscuro y no
@@ -468,7 +469,8 @@ h1, h2, h3, .card > h3, .k-lbl { text-wrap: balance; }
   <button type="button" class="menu-item" data-page="__nc" onclick="irA('__nc', this)">↩️ Notas de Crédito</button>
   <div class="side-note">
     Importes <b>sin IVA</b>.<br>Sin Merchandising ni Muestrario.<br>
-    <span id="side-actualizado"></span>
+    <span id="side-actualizado"></span><br>
+    <span id="side-version" class="side-ver"></span>
   </div>
 </aside>
 
@@ -791,6 +793,9 @@ const CUPON_GIMNASIO = {
 //    que no estuvo. Con esto van todas al mismo lugar y con el mismo nombre.
 //    Se reconocen por el «PEDIDO WEB» que la tienda deja escrito en la factura.
 //    Poner en false devuelve todo a como venía de Odoo.
+// Sello de versión del informe. Sirve para saber, sin abrir nada, si el
+// navegador trajo la versión nueva o se quedó con una copia vieja.
+const VERSION_INFORME = "2026-11-30 · desglose por origen y gimnasio";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -1060,6 +1065,7 @@ async function iniciar() {
     leerUrl();                       // un enlace compartido abre su mismo recorte
     document.getElementById("loader").classList.add("hide");
     document.getElementById("side-actualizado").textContent = "Datos al " + new Date().toLocaleString("es-PY");
+    document.getElementById("side-version").textContent = "v " + VERSION_INFORME;
   } catch (e) {
     clearTimeout(to);
     return fallo("No se pudieron cargar los datos.<br><br><b>" + esc(e.message) + "</b><br><br>" +
