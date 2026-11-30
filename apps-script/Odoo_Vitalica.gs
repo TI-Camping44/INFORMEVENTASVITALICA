@@ -1411,7 +1411,7 @@ function formatearFechaParaOdoo(v) { if (v instanceof Date) return Utilities.for
 // ==================================================================
 
 // Cada cuántas horas se baja Odoo (1, 2, 4, 6, 8 o 12).
-const HORAS_ACTUALIZACION = 2;
+const HORAS_ACTUALIZACION = 1;
 
 function activarActualizacionAutomatica() {
   borrarTriggersActualizacion_();
