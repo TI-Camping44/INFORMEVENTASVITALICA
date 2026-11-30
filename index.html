@@ -293,6 +293,14 @@ select, input[type=date], input[type=text], input[type=search] { padding: 6px 8p
 .card h3 { margin: 0 0 9px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 .card h3 small { font-weight: 500; color: var(--muted); font-size: 10.5px; }
 .side-ver { color: var(--muted); font-size: 9.5px; opacity: .85; }
+/* El desglose que se abre dentro de una tabla: la flechita y las filas hijas. */
+.despl { background: none; border: 0; padding: 0 5px 0 0; margin: 0; cursor: pointer;
+         color: var(--muted); font-size: 10px; line-height: 1; }
+.despl:hover { color: var(--brand); }
+tbody tr.subfila td { background: var(--row-alt); font-size: 11.5px; color: var(--muted); }
+tbody tr.subfila .sub-nom { padding-left: 24px; }
+.nom-linea { display: flex; align-items: center; min-width: 0; }
+.nom-linea .txt { flex: 1 1 auto; min-width: 0; }
 .card .aclara { margin: -4px 0 9px; font-size: 11px; line-height: 1.45; color: var(--muted); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* Todo lo que va sobre el naranja de la marca lleva letra marrón oscuro y no
@@ -795,7 +803,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · desglose por origen y gimnasio";
+const VERSION_INFORME = "2026-11-30 · canales desplegables";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -1697,6 +1705,7 @@ document.addEventListener("keydown", e => {
    entran con Tab y se activan con Enter o Espacio, como un botón. */
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.target.closest && e.target.closest(".despl")) return;   // el botón se activa solo
   const fila = e.target.closest && e.target.closest("tr.clickable");
   if (!fila) return;
   e.preventDefault();
@@ -2073,6 +2082,51 @@ function renderChips() {
 }
 
 // Tabla de ranking: columnas ordenables (se toca el encabezado) y filas que filtran (se toca la fila).
+/* 🔎 El desglose que se abre dentro de la tabla de canales.
+   "Consumidor Final" es una bolsa: adentro conviven la venta de mostrador, la
+   que entra por la tienda web y la que llega con el cupón de un gimnasio. Antes
+   había que bajar hasta la tarjeta del final para verlo; ahora se abre en la
+   misma fila. */
+const ORIGEN_CONVENIO = "🏋️ Convenio con gimnasio";
+const ORIGEN_WEB = "🌐 Tienda web sin cupón";
+const ORIGEN_DIRECTO = "🏪 Mostrador y vendedor";
+const ORDEN_ORIGEN = [ORIGEN_CONVENIO, ORIGEN_WEB, ORIGEN_DIRECTO];
+const subAbiertos = {};          // qué filas dejó abiertas el usuario, por tabla
+
+function desgloseCanales(datos) {
+  const porCanal = {};
+  datos.forEach(r => {
+    const c = r.canal || "(sin dato)";
+    if (!porCanal[c]) porCanal[c] = [];
+    r.__origen = r.cupon ? ORIGEN_CONVENIO : (r.pedidoWeb ? ORIGEN_WEB : ORIGEN_DIRECTO);
+    porCanal[c].push(r);
+  });
+  const out = {};
+  Object.keys(porCanal).forEach(c => {
+    const filas = porCanal[c];
+    // Un canal sin nada de la web no tiene qué abrir: no lleva flechita.
+    if (!filas.some(r => r.cupon || r.pedidoWeb)) return;
+    const g = agrupar(filas, "__origen", true);
+    out[c] = ORDEN_ORIGEN.map(k => g.find(x => x.clave === k)).filter(Boolean);
+  });
+  return out;
+}
+
+/* Abre o cierra el desglose sin volver a dibujar toda la pantalla. */
+function alternarSub(btn) {
+  const idTabla = btn.dataset.tabla, i = btn.dataset.i, clave = btn.dataset.clave;
+  if (!subAbiertos[idTabla]) subAbiertos[idTabla] = {};
+  const abrir = !subAbiertos[idTabla][clave];
+  subAbiertos[idTabla][clave] = abrir;
+  btn.textContent = abrir ? "▾" : "▸";
+  btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+  btn.setAttribute("aria-label", (abrir ? "Ocultar" : "Ver") + " el desglose de " + clave);
+  const tabla = document.getElementById(idTabla);
+  if (!tabla) return;
+  [].slice.call(tabla.querySelectorAll('tr.subfila[data-padre="' + i + '"]'))
+    .forEach(tr => tr.classList.toggle("hide", !abrir));
+}
+
 function tablaRanking(idTabla, filas, encabezado, opts) {
   opts = opts || {};
   const el = document.getElementById(idTabla);
@@ -2111,11 +2165,21 @@ function tablaRanking(idTabla, filas, encabezado, opts) {
     const sel = campo && (filtros[{ vendedor: "vendedores", canal: "canales", categoria: "categorias", producto: "productos", cliente: "clientes" }[campo]] || []).includes(f.clave);
     const click = campo ? " class='clickable" + (sel ? " total-row" : "") + "' tabindex='0' role='button' onclick='filtrarPor(\"" + campo + "\", " +
       JSON.stringify(f.clave).replace(/'/g, "&#39;").replace(/"/g, "&quot;") + ")' title='Filtrar por " + esc(f.clave) + "'" : "";
+    const hijos = (opts.sub && opts.sub[f.clave]) || null;
+    const abierto = !!(subAbiertos[idTabla] && subAbiertos[idTabla][f.clave]);
+    const flecha = hijos
+      ? "<button type='button' class='despl' data-tabla='" + esc(idTabla) + "' data-i='" + i +
+        "' data-clave='" + esc(f.clave) + "' aria-expanded='" + (abierto ? "true" : "false") +
+        "' aria-label='" + (abierto ? "Ocultar" : "Ver") + " el desglose de " + esc(f.clave) +
+        "' onclick='event.stopPropagation();alternarSub(this)'>" + (abierto ? "▾" : "▸") + "</button>"
+      : "";
     h += "<tr" + click + "><td class='idx'>" + (i + 1) + "</td>" +
       "<td class='col-nombre' title='" + esc(f.clave) +
-        (f.nc ? " — ya tiene restadas devoluciones por " + gs(Math.abs(f.nc)) : "") + "'><span class='txt'>" +
+        (f.nc ? " — ya tiene restadas devoluciones por " + gs(Math.abs(f.nc)) : "") + "'>" +
+        (flecha ? "<div class='nom-linea'>" : "") + flecha + "<span class='txt'>" +
         esc(f.clave) + (f.nc ? " <span class='pin-nc' title='Neto: ya se restaron " + gs(Math.abs(f.nc)) +
         " de notas de crédito'>↩ " + compacto(Math.abs(f.nc)) + "</span>" : "") + "</span>" +
+        (flecha ? "</div>" : "") +
       "<div class='bar-wrap'><div class='bar' style='width:" + Math.min(100, Math.abs(f.monto) / max * 100) + "%'></div></div></td>" +
       "<td class='num'>" + num(f.monto) + "</td>";
     if (opts.cantidad) h += "<td class='num'>" + num(f.cantidad) + "</td>";
@@ -2124,6 +2188,17 @@ function tablaRanking(idTabla, filas, encabezado, opts) {
       ? "<td class='num' title='Este producto no figura en el tablero de stock'>—</td>"
       : "<td class='num' title='" + esc(ayudaEstado(f.est)) + "'>" + num(f.stock) + "</td>");
     h += "<td class='num'>" + pct(f.monto, total).toFixed(1) + "%</td></tr>";
+
+    (hijos || []).forEach(sb => {
+      h += "<tr class='subfila" + (abierto ? "" : " hide") + "' data-padre='" + i + "'>" +
+        "<td class='idx'></td><td class='col-nombre sub-nom'><span class='txt'>↳ " + esc(sb.clave) +
+        "</span></td><td class='num'>" + num(sb.monto) + "</td>";
+      if (opts.cantidad) h += "<td class='num'>" + num(sb.cantidad) + "</td>";
+      if (opts.facturas) h += "<td class='num'>" + num(sb.facturas) + "</td>";
+      if (opts.stock) h += "<td class='num'></td>";
+      h += "<td class='num' title='Sobre " + esc(f.clave) + "'>" +
+        pct(sb.monto, f.monto).toFixed(1) + "%</td></tr>";
+    });
   });
 
   h += "<tr class='total-row'><td></td><td class='col-nombre'>Total (" + filas.length + ")</td><td class='num'>" + num(total) + "</td>";
@@ -2323,7 +2398,8 @@ function renderDatos(datos) {
   renderGimnasios(datos);
   tablaRanking("t-categorias", agrupar(datos, "categoria", true), "Categoría", { cantidad: true, topN: 30, campo: "categoria" });
   const porCanal = agrupar(datos, "canal", true);
-  tablaRanking("t-canales", porCanal, "Canal", { cantidad: true, facturas: true, topN: 30, campo: "canal" });
+  tablaRanking("t-canales", porCanal, "Canal",
+    { cantidad: true, facturas: true, topN: 30, campo: "canal", sub: desgloseCanales(datos) });
 
   // Ventas por mes (en orden cronológico)
   const meses = {};
