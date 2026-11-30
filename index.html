@@ -803,7 +803,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · canales desplegables";
+const VERSION_INFORME = "2026-11-30 · Consumidor Final agrupado";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -2028,8 +2028,12 @@ function filtrarPor(campo, valor) {
   const mapa = { vendedor: "vendedores", canal: "canales", categoria: "categorias", producto: "productos", cliente: "clientes" };
   const destino = mapa[campo];
   if (!destino) return;
-  if (filtros[destino].includes(valor)) filtros[destino] = filtros[destino].filter(v => v !== valor);
-  else filtros[destino] = filtros[destino].concat([valor]);
+  const valores = Array.isArray(valor) ? valor : [valor];
+  // Una fila que representa varios canales (la bolsa de Consumidor Final) los
+  // prende o apaga juntos: si ya estaban todos, los saca; si no, los agrega.
+  const todos = valores.every(v => filtros[destino].includes(v));
+  if (todos) filtros[destino] = filtros[destino].filter(v => !valores.includes(v));
+  else filtros[destino] = filtros[destino].concat(valores.filter(v => !filtros[destino].includes(v)));
   sincronizarMultiselects();
   aplicar();
 }
@@ -2092,6 +2096,65 @@ const ORIGEN_WEB = "🌐 Tienda web sin cupón";
 const ORIGEN_DIRECTO = "🏪 Mostrador y vendedor";
 const ORDEN_ORIGEN = [ORIGEN_CONVENIO, ORIGEN_WEB, ORIGEN_DIRECTO];
 const subAbiertos = {};          // qué filas dejó abiertas el usuario, por tabla
+
+/* 🧺 Para el equipo comercial, "Consumidor Final" es la bolsa de la venta que
+   no es mayorista: el mostrador, los convenios de gimnasio, la tienda web y los
+   marketplaces. En Odoo son equipos de venta distintos, así que llegan como
+   canales separados. En esta tabla se muestran juntos: el total arriba y cada
+   parte adentro. Es sólo esta tabla — el menú, los KPIs, los objetivos y las
+   comisiones siguen viendo los canales tal como vienen de Odoo. */
+const CANAL_PADRE = "Consumidor Final";
+const CANALES_HIJOS = ["E-commerce", "Venta Web"];
+const NOMBRE_HIJO = {
+  "E-commerce": "🛒 E-commerce (marketplaces)",
+  "Venta Web": "🌐 Venta Web (tienda, sin vendedor)"
+};
+
+function canalesParaTabla(datos) {
+  const porCanal = agrupar(datos, "canal", true);
+  const sub = desgloseCanales(datos);
+  const partes = [CANAL_PADRE].concat(CANALES_HIJOS).filter(c => porCanal.some(f => f.clave === c));
+  // Si en esta vista no hay más de un canal de la bolsa, no hay nada que agrupar.
+  if (partes.filter(c => c !== CANAL_PADRE).length === 0) return { filas: porCanal, sub: sub };
+
+  const juntas = porCanal.filter(f => partes.includes(f.clave));
+  const suma = c => juntas.reduce((s, f) => s + (f[c] || 0), 0);
+  const total = {
+    clave: CANAL_PADRE, filtro: partes,
+    monto: suma("monto"), cantidad: suma("cantidad"), nc: suma("nc"), ncU: suma("ncU"),
+    facturas: suma("facturas"), clientes: suma("clientes")
+  };
+
+  // El desglose se arma sobre TODA la bolsa, no canal por canal. Si no, la
+  // venta con cupón que Odoo dejó en el equipo "Venta Web" no se sumaba a los
+  // convenios y la cifra de gimnasios salía corta.
+  const enBolsa = datos.filter(r => partes.includes(r.canal));
+  const ecom = enBolsa.filter(r => r.canal === "E-commerce");
+  const resto = enBolsa.filter(r => r.canal !== "E-commerce");
+  resto.forEach(r => { r.__origen = r.cupon ? ORIGEN_CONVENIO : (r.pedidoWeb ? ORIGEN_WEB : ORIGEN_DIRECTO); });
+  const porOrigen = agrupar(resto, "__origen", true);
+  const hijos = [];
+  if (ecom.length) {
+    const g = agrupar(ecom, "canal", true)[0];
+    hijos.push({ clave: NOMBRE_HIJO["E-commerce"], monto: g.monto, cantidad: g.cantidad, facturas: g.facturas,
+                 nota: "Marketplaces, equipo E-commerce de Odoo" });
+  }
+  ORDEN_ORIGEN.forEach(k => {
+    const g = porOrigen.find(x => x.clave === k);
+    if (g) hijos.push(Object.assign(g, {
+      nota: k === ORIGEN_DIRECTO ? "No entró por la tienda web: la cargó una persona en Odoo"
+          : "Tienda web, estén a nombre de un vendedor o del canal Venta Web"
+    }));
+  });
+
+  const subFinal = {};
+  Object.keys(sub).forEach(k => { if (!partes.includes(k)) subFinal[k] = sub[k]; });
+  subFinal[CANAL_PADRE] = hijos;
+  return {
+    filas: porCanal.filter(f => !partes.includes(f.clave)).concat([total]),
+    sub: subFinal
+  };
+}
 
 function desgloseCanales(datos) {
   const porCanal = {};
@@ -2162,9 +2225,12 @@ function tablaRanking(idTabla, filas, encabezado, opts) {
   h += "<th class='num w-pct'>%</th></tr></thead><tbody>";
 
   top.forEach((f, i) => {
-    const sel = campo && (filtros[{ vendedor: "vendedores", canal: "canales", categoria: "categorias", producto: "productos", cliente: "clientes" }[campo]] || []).includes(f.clave);
+    // Una fila puede representar varios valores a la vez (la bolsa de canales).
+    const valorClic = (f.filtro && f.filtro.length) ? f.filtro : f.clave;
+    const puestos = campo ? (filtros[{ vendedor: "vendedores", canal: "canales", categoria: "categorias", producto: "productos", cliente: "clientes" }[campo]] || []) : [];
+    const sel = campo && [].concat(valorClic).every(v => puestos.includes(v));
     const click = campo ? " class='clickable" + (sel ? " total-row" : "") + "' tabindex='0' role='button' onclick='filtrarPor(\"" + campo + "\", " +
-      JSON.stringify(f.clave).replace(/'/g, "&#39;").replace(/"/g, "&quot;") + ")' title='Filtrar por " + esc(f.clave) + "'" : "";
+      JSON.stringify(valorClic).replace(/'/g, "&#39;").replace(/"/g, "&quot;") + ")' title='Filtrar por " + esc(f.clave) + "'" : "";
     const hijos = (opts.sub && opts.sub[f.clave]) || null;
     const abierto = !!(subAbiertos[idTabla] && subAbiertos[idTabla][f.clave]);
     const flecha = hijos
@@ -2191,7 +2257,8 @@ function tablaRanking(idTabla, filas, encabezado, opts) {
 
     (hijos || []).forEach(sb => {
       h += "<tr class='subfila" + (abierto ? "" : " hide") + "' data-padre='" + i + "'>" +
-        "<td class='idx'></td><td class='col-nombre sub-nom'><span class='txt'>↳ " + esc(sb.clave) +
+        "<td class='idx'></td><td class='col-nombre sub-nom' title='" + esc(sb.nota || sb.clave) +
+        "'><span class='txt'>↳ " + esc(sb.clave) +
         "</span></td><td class='num'>" + num(sb.monto) + "</td>";
       if (opts.cantidad) h += "<td class='num'>" + num(sb.cantidad) + "</td>";
       if (opts.facturas) h += "<td class='num'>" + num(sb.facturas) + "</td>";
@@ -2397,9 +2464,9 @@ function renderDatos(datos) {
   renderOrigen(datos);
   renderGimnasios(datos);
   tablaRanking("t-categorias", agrupar(datos, "categoria", true), "Categoría", { cantidad: true, topN: 30, campo: "categoria" });
-  const porCanal = agrupar(datos, "canal", true);
-  tablaRanking("t-canales", porCanal, "Canal",
-    { cantidad: true, facturas: true, topN: 30, campo: "canal", sub: desgloseCanales(datos) });
+  const vistaCanales = canalesParaTabla(datos);
+  tablaRanking("t-canales", vistaCanales.filas, "Canal",
+    { cantidad: true, facturas: true, topN: 30, campo: "canal", sub: vistaCanales.sub });
 
   // Ventas por mes (en orden cronológico)
   const meses = {};
