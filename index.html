@@ -803,7 +803,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · Consumidor Final agrupado";
+const VERSION_INFORME = "2026-11-30 · Consumidor Final abierto por defecto";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -2096,6 +2096,7 @@ const ORIGEN_WEB = "🌐 Tienda web sin cupón";
 const ORIGEN_DIRECTO = "🏪 Mostrador y vendedor";
 const ORDEN_ORIGEN = [ORIGEN_CONVENIO, ORIGEN_WEB, ORIGEN_DIRECTO];
 const subAbiertos = {};          // qué filas dejó abiertas el usuario, por tabla
+const subTocados = {};           // y cuáles tocó, para no pisarle la decisión
 
 /* 🧺 Para el equipo comercial, "Consumidor Final" es la bolsa de la venta que
    no es mayorista: el mostrador, los convenios de gimnasio, la tienda web y los
@@ -2179,6 +2180,8 @@ function desgloseCanales(datos) {
 function alternarSub(btn) {
   const idTabla = btn.dataset.tabla, i = btn.dataset.i, clave = btn.dataset.clave;
   if (!subAbiertos[idTabla]) subAbiertos[idTabla] = {};
+  if (!subTocados[idTabla]) subTocados[idTabla] = {};
+  subTocados[idTabla][clave] = true;
   const abrir = !subAbiertos[idTabla][clave];
   subAbiertos[idTabla][clave] = abrir;
   btn.textContent = abrir ? "▾" : "▸";
@@ -2232,7 +2235,12 @@ function tablaRanking(idTabla, filas, encabezado, opts) {
     const click = campo ? " class='clickable" + (sel ? " total-row" : "") + "' tabindex='0' role='button' onclick='filtrarPor(\"" + campo + "\", " +
       JSON.stringify(valorClic).replace(/'/g, "&#39;").replace(/"/g, "&quot;") + ")' title='Filtrar por " + esc(f.clave) + "'" : "";
     const hijos = (opts.sub && opts.sub[f.clave]) || null;
-    const abierto = !!(subAbiertos[idTabla] && subAbiertos[idTabla][f.clave]);
+    // Las filas de opts.abiertas se muestran desplegadas hasta que el usuario
+    // las cierre a mano.
+    const tocada = !!(subTocados[idTabla] && subTocados[idTabla][f.clave]);
+    const abierto = tocada
+      ? !!(subAbiertos[idTabla] && subAbiertos[idTabla][f.clave])
+      : (opts.abiertas || []).indexOf(f.clave) >= 0;
     const flecha = hijos
       ? "<button type='button' class='despl' data-tabla='" + esc(idTabla) + "' data-i='" + i +
         "' data-clave='" + esc(f.clave) + "' aria-expanded='" + (abierto ? "true" : "false") +
@@ -2466,7 +2474,8 @@ function renderDatos(datos) {
   tablaRanking("t-categorias", agrupar(datos, "categoria", true), "Categoría", { cantidad: true, topN: 30, campo: "categoria" });
   const vistaCanales = canalesParaTabla(datos);
   tablaRanking("t-canales", vistaCanales.filas, "Canal",
-    { cantidad: true, facturas: true, topN: 30, campo: "canal", sub: vistaCanales.sub });
+    { cantidad: true, facturas: true, topN: 30, campo: "canal", sub: vistaCanales.sub,
+      abiertas: [CANAL_PADRE] });
 
   // Ventas por mes (en orden cronológico)
   const meses = {};
