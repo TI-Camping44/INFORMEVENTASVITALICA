@@ -546,6 +546,10 @@ h1, h2, h3, .card > h3, .k-lbl { text-wrap: balance; }
         <table id="t-categorias"></table></div>
       <div class="card"><h3>Canales de Venta</h3>
         <table id="t-canales"></table></div>
+      <div class="card hide" id="card-origen"><h3>De dónde viene la venta <small id="sub-origen"></small></h3>
+        <table id="t-origen"></table></div>
+      <div class="card hide" id="card-gym"><h3>🏋️ Convenios por gimnasio <small id="sub-gym"></small></h3>
+        <table id="t-gym"></table></div>
     </div>
 
     <div class="card hide" id="card-web"><h3>🌐 Ventas por la tienda web <small id="sub-web"></small></h3>
@@ -762,6 +766,20 @@ const CUPON_A_CONVENIO = [
   { cupon: "MBARETE", convenio: "MBARETE BOX" }
 ];
 const COMISION_CONVENIO_POR_DEFECTO = 0.15;
+// 🏋️ Cómo se llama cada cupón. El código lo escribe la tienda en la factura
+//    ("Cupón GTCMAR (-33000)"); acá se le pone el nombre con el que todos
+//    hablan del gimnasio. Un código que no esté en la lista se muestra tal
+//    cual, así nunca se pierde una venta por no estar mapeada.
+//    El sufijo STA son los cupones del personal del gimnasio.
+const CUPON_GIMNASIO = {
+  "CGP": "CG Performance",
+  "GTCMAR": "GTC Mariscal", "GTCCEN": "GTC Asunción Centro", "GTCLUQ": "GTC Luque",
+  "GTCLOM": "GTC Loma", "GTCFER": "GTC Fernando", "GTCVIL": "GTC Villa Elisa",
+  "GTCLAM": "GTC Lambaré", "GTCCAM": "GTC Campo Grande",
+  "BIGGHER": "BIGG Herrera", "BIGGCEN": "BIGG Century",
+  "BIGGPER": "BIGG La Peregrina", "BIGGSEI": "BIGG Seiferheld",
+  "RMLAM": "RM Lambaré"
+};
 // 🌐 Las ventas que entran por la tienda web no las vendió nadie: las hizo el
 //    cliente solo. Hasta acá caían en el canal y a nombre de quien confirmara la
 //    factura en Odoo, así que la misma venta aparecía en Consumidor Final o en
@@ -2208,6 +2226,73 @@ function renderWeb(datos) {
     num(total) + '</td><td></td></tr></tbody>';
 }
 
+/* ¿De dónde viene cada guaraní de lo que se está mirando? Las tres filas no se
+   pisan entre sí y suman el total: una venta de la tienda CON cupón cuenta como
+   convenio y no se repite abajo. Sirve en cualquier página: en Mayorista da
+   100 % mostrador, en Consumidor Final muestra cuánto entró por la web y cuánto
+   llevó cupón de gimnasio. */
+function renderOrigen(datos) {
+  const card = document.getElementById("card-origen");
+  if (!card) return;
+  let convenio = 0, web = 0, directo = 0;
+  datos.forEach(r => {
+    if (r.cupon) convenio += r.monto;
+    else if (r.pedidoWeb) web += r.monto;
+    else directo += r.monto;
+  });
+  const total = convenio + web + directo;
+  card.classList.toggle("hide", !(convenio || web));   // sin web ni cupón no aporta nada
+  if (!(convenio || web)) return;
+  document.getElementById("sub-origen").textContent = gs(total);
+  const fila = (n, v) => '<tr><td>' + n + '</td><td class="num">' + num(v) + '</td><td class="num">' +
+    (total ? pct(v, total).toFixed(1) : "0.0") + '%</td></tr>';
+  document.getElementById("t-origen").innerHTML =
+    '<thead><tr><th>Origen</th><th class="num w-monto">Neto s/IVA PYG</th><th class="num w-pct">%</th></tr></thead><tbody>' +
+    fila("🏋️ Con cupón de convenio", convenio) +
+    fila("🌐 Tienda web sin cupón", web) +
+    fila("🏪 Mostrador / directo", directo) +
+    '<tr class="total-row"><td>Total</td><td class="num">' + num(total) + '</td><td class="num">100%</td></tr></tbody>';
+}
+
+/** El código del cupón con el nombre del gimnasio, y si es del personal. */
+function nombreGimnasio(codigo) {
+  const c = String(codigo || "").toUpperCase().trim();
+  const staff = c.endsWith("STA");
+  const base = staff ? c.slice(0, -3) : c;
+  return (CUPON_GIMNASIO[base] || base || "Sin código") + (staff ? " · staff" : "");
+}
+
+/* Lo mismo, abierto por gimnasio: es lo que se pregunta cuando se mira un
+   convenio. Cuenta facturas distintas, no líneas. */
+function renderGimnasios(datos) {
+  const card = document.getElementById("card-gym");
+  if (!card) return;
+  const acc = {};
+  datos.forEach(r => {
+    if (!r.cupon) return;
+    const k = nombreGimnasio(codigoCupon(r.cupon));
+    if (!acc[k]) acc[k] = { monto: 0, facturas: new Set() };
+    acc[k].monto += r.monto;
+    if (!r.esNC && r.facturaId) acc[k].facturas.add(r.facturaId);
+  });
+  const filas = Object.keys(acc).map(k => ({ k, monto: acc[k].monto, n: acc[k].facturas.size }))
+    .sort((a, b) => b.monto - a.monto);
+  card.classList.toggle("hide", !filas.length);
+  if (!filas.length) return;
+  const total = filas.reduce((s, f) => s + f.monto, 0);
+  const nFac = filas.reduce((s, f) => s + f.n, 0);
+  document.getElementById("sub-gym").textContent = gs(total) + " · " + num(nFac) + " facturas";
+  document.getElementById("t-gym").innerHTML =
+    '<thead><tr><th>Gimnasio</th><th class="num">Facturas</th><th class="num w-monto">Neto s/IVA PYG</th>' +
+    '<th class="num w-monto">Comisión 15%</th><th class="num w-pct">%</th></tr></thead><tbody>' +
+    filas.map(f => '<tr><td>' + esc(f.k) + '</td><td class="num">' + num(f.n) + '</td><td class="num">' +
+      num(f.monto) + '</td><td class="num">' + num(f.monto * COMISION_CONVENIO_POR_DEFECTO) +
+      '</td><td class="num">' + (total ? pct(f.monto, total).toFixed(1) : "0.0") + '%</td></tr>').join("") +
+    '<tr class="total-row"><td>Total (' + filas.length + ')</td><td class="num">' + num(nFac) +
+    '</td><td class="num">' + num(total) + '</td><td class="num">' +
+    num(total * COMISION_CONVENIO_POR_DEFECTO) + '</td><td class="num">100%</td></tr></tbody>';
+}
+
 function renderDatos(datos) {
   // Los muestrarios se muestran SIEMPRE en su propio KPI, aunque el filtro de
   // documento los esté dejando afuera: así se ve qué queda sin contar.
@@ -2224,6 +2309,8 @@ function renderDatos(datos) {
     { cantidad: true, facturas: true, campo: campoCli });
   tablaRanking("t-vendedores", agrupar(datos, "vendedor", true), "Vendedor", { cantidad: true, facturas: true, topN: 30, campo: "vendedor" });
   renderWeb(datos);
+  renderOrigen(datos);
+  renderGimnasios(datos);
   tablaRanking("t-categorias", agrupar(datos, "categoria", true), "Categoría", { cantidad: true, topN: 30, campo: "categoria" });
   const porCanal = agrupar(datos, "canal", true);
   tablaRanking("t-canales", porCanal, "Canal", { cantidad: true, facturas: true, topN: 30, campo: "canal" });
