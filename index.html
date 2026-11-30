@@ -293,6 +293,14 @@ select, input[type=date], input[type=text], input[type=search] { padding: 6px 8p
 .card h3 { margin: 0 0 9px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
 .card h3 small { font-weight: 500; color: var(--muted); font-size: 10.5px; }
 .side-ver { color: var(--muted); font-size: 9.5px; opacity: .85; }
+.f-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+           border: 1px solid var(--border); background: var(--panel); border-radius: 6px;
+           padding: 6px 10px; font-size: 12px; }
+.f-check:hover { background: var(--gray-chip); }
+.f-check input { margin: 0; accent-color: var(--brand); }
+.pin-promo { background: var(--brand); color: var(--tx-naranja); border-radius: 999px;
+             padding: 1px 6px; font-size: 9.5px; font-weight: 800; white-space: nowrap; }
+#t-web td:nth-child(6) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* El desglose que se abre dentro de una tabla: la flechita y las filas hijas. */
 .despl { background: none; border: 0; padding: 0 5px 0 0; margin: 0; cursor: pointer;
          color: var(--muted); font-size: 10px; line-height: 1; }
@@ -499,6 +507,9 @@ h1, h2, h3, .card > h3, .k-lbl { text-wrap: balance; }
     </select></div>
     <div class="f-group"><label for="f-desde">Desde</label><input type="date" id="f-desde" name="desde" onchange="aplicar()"></div>
     <div class="f-group"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta" name="hasta" onchange="aplicar()"></div>
+    <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span>
+      <label class="f-check" for="f-promo" title="Deja sólo las facturas cuya nota dice Black Friday">
+        <input type="checkbox" id="f-promo" name="promo" onchange="aplicar()"> 🏷️ Black Friday</label></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn btn-sec" onclick="limpiarFiltros()">Limpiar</button></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn" onclick="iniciar()">🔄 Actualizar</button></div>
     <div class="f-group"><span class="f-rotulo" aria-hidden="true">&nbsp;</span><button class="btn btn-sec" onclick="exportarExcel()">⬇ Excel</button></div>
@@ -803,7 +814,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · E-commerce dentro de Consumidor Final";
+const VERSION_INFORME = "2026-11-30 · filtro Black Friday";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -954,7 +965,7 @@ if (window.matchMedia) {
 }
 // El mes con el que abre el informe (lo llena construirFiltros: el mes en curso).
 let MES_POR_DEFECTO = "";
-let filtros = { doc: "factura", anio: "", mes: "", vendedores: [], canales: [], categorias: [], productos: [], clientes: [], cliente: "", desde: "", hasta: "" };
+let filtros = { doc: "factura", anio: "", mes: "", promo: "", vendedores: [], canales: [], categorias: [], productos: [], clientes: [], cliente: "", desde: "", hasta: "" };
 let ordenTablas = {};   // por tabla: { col: "monto"|"cantidad"|"facturas"|"clave", dir: -1|1 }
 
 // ---------------------------------------------------------------- utils
@@ -1339,6 +1350,10 @@ function normalizarData(filas) {
       unidad: String(r[36] || "").trim(),
       // 🌐 Lo que el pedido de la tienda web deja escrito en la factura (columnas
       //    45 a 47). Con planillas viejas llegan vacíos y todo sigue igual.
+      // La nota que la tienda deja escrita en la factura. De ahí salen el
+      // pedido, la forma de pago, el cupón y el nombre de la promoción.
+      nota: String(r[43] || "").trim(),
+      promo: /black\s*friday/i.test(String(r[43] || "") + " " + String(r[46] || "")) ? "Black Friday" : "",
       pedidoWeb: String(r[44] || "").trim(),
       pagoWeb: String(r[45] || "").trim(),
       cupon: String(r[46] || "").trim(),
@@ -1728,6 +1743,7 @@ function limpiarFiltros() {
   document.getElementById("f-mes").value = MES_POR_DEFECTO;
   document.getElementById("f-cliente").value = "";
   document.getElementById("f-doc").value = "factura";
+  document.getElementById("f-promo").checked = false;
   document.getElementById("f-desde").value = "";
   document.getElementById("f-hasta").value = "";
   MULTIS.forEach(([id]) => {
@@ -1883,6 +1899,7 @@ function leerFiltrosDeUI() {
   filtros.anio = document.getElementById("f-anio").value;
   filtros.cliente = document.getElementById("f-cliente").value.trim();
   filtros.doc = document.getElementById("f-doc").value;
+  filtros.promo = document.getElementById("f-promo").checked ? "Black Friday" : "";
   filtros.desde = document.getElementById("f-desde").value;
   filtros.hasta = document.getElementById("f-hasta").value;
   // Un rango de fechas y un mes a la vez se contradicen y el informe queda
@@ -1911,6 +1928,7 @@ function filtrar(ignorarDoc, omitir) {
     if (omitir !== "canales" && filtros.canales.length && !filtros.canales.includes(r.canal)) return false;
     if (omitir !== "categorias" && filtros.categorias.length && !filtros.categorias.includes(r.categoria)) return false;
     if (omitir !== "productos" && filtros.productos.length && !filtros.productos.includes(r.producto)) return false;
+    if (filtros.promo && r.promo !== filtros.promo) return false;
     if (filtros.clientes.length && !filtros.clientes.includes(r.cliente)) return false;
     if (cli && !norm(r.clienteCompleto).includes(cli) && !norm(r.cliente).includes(cli)) return false;
     if (!ignorarDoc) {
@@ -2083,6 +2101,8 @@ function renderChips() {
   });
   if (filtros.mes) h += '<span class="chip">Mes: <b>' + MESES[+filtros.mes] + '</b>' +
     x("document.getElementById('f-mes').value='';aplicar();") + '</span>';
+  if (filtros.promo) h += '<span class="chip">Promo: <b>' + esc(filtros.promo) + '</b>' +
+    x("document.getElementById('f-promo').checked=false;aplicar();") + '</span>';
   if (filtros.cliente) h += '<span class="chip">Busca: <b>' + esc(filtros.cliente) + '</b>' +
     x("document.getElementById('f-cliente').value='';aplicar();") + '</span>';
   if (filtros.desde || filtros.hasta) {
@@ -2375,7 +2395,8 @@ function renderWeb(datos) {
     if (!porFactura[k]) porFactura[k] = {
       fecha: r.fecha, ymd: r.ymd, comprobante: r.factura, cliente: r.clienteCompleto,
       pedido: r.pedidoWeb, pago: r.pagoWeb, cupon: r.cupon,
-      entrega: r.sucursal || r.baseEntrega || "", quien: r.vendedorOdoo || "", monto: 0
+      entrega: r.sucursal || r.baseEntrega || "", quien: r.vendedorOdoo || "",
+      promo: r.promo || "", monto: 0
     };
     porFactura[k].monto += r.monto;
   });
@@ -2394,8 +2415,10 @@ function renderWeb(datos) {
       '<tr><td>' + f.fecha.toLocaleDateString("es-PY") + '</td><td>' + esc(f.comprobante) +
       '</td><td class="col-nombre"><span class="txt" title="' + esc(f.cliente) + '">' + esc(f.cliente) +
       '</span></td><td>' + esc(f.pedido) + '</td><td>' + esc(f.pago || "—") + '</td><td>' +
-      (f.cupon ? '<span class="pin-nc">' + esc(f.cupon) + '</span>' : "—") + '</td><td>' +
-      esc(f.entrega || "—") + '</td><td class="num">' + num(f.monto) + '</td><td>' +
+      (f.cupon ? '<span class="pin-nc" title="' + esc(f.cupon) + '">' + esc(etiquetaCupon(f.cupon)) +
+        '</span>' : "—") + (f.promo ? ' <span class="pin-promo" title="Promoción: ' + esc(f.promo) +
+        '">BF</span>' : "") + '</td><td class="col-nombre"><span class="txt" title="' + esc(f.entrega || "—") + '">' +
+      esc(f.entrega || "—") + '</span></td><td class="num">' + num(f.monto) + '</td><td>' +
       esc(f.quien || "—") + '</td></tr>').join("") +
     '<tr class="total-row"><td colspan="7">Total (' + filas.length + ')</td><td class="num">' +
     num(total) + '</td><td></td></tr></tbody>';
@@ -3246,6 +3269,14 @@ function convenioEnPeriodo(f) {
    NOTA de la factura, no como una línea. El tablero de convenios sólo trae las
    que lo tienen como línea, así que estas quedaban afuera de la liquidación.
    Acá se arman con la misma forma que las del tablero para poder mezclarlas.  */
+/* "CGP (-33000)" ➜ "CGP −33.000" · "RMLAM (Black Friday, sin descuento extra)" ➜ "RMLAM".
+   La nota entera se iba encima de la columna de al lado; queda en el title. */
+function etiquetaCupon(cupon) {
+  const s = String(cupon || "");
+  const m = s.match(/\(\s*-\s*([\d.,]+)/);
+  const monto = m ? Number(String(m[1]).replace(/[.,]/g, "")) : 0;
+  return codigoCupon(s) + (monto ? " −" + num(monto) : "");
+}
 function codigoCupon(cupon) {
   // "CGP (-33000)" ➜ "CGP"
   return String(cupon || "").split("(")[0].trim().toUpperCase();
