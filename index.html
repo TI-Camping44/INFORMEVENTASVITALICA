@@ -812,7 +812,7 @@ const CUPON_GIMNASIO = {
 //    Poner en false devuelve todo a como venía de Odoo.
 // Sello de versión del informe. Sirve para saber, sin abrir nada, si el
 // navegador trajo la versión nueva o se quedó con una copia vieja.
-const VERSION_INFORME = "2026-11-30 · Black Friday como botón";
+const VERSION_INFORME = "2026-12-01 · arreglo del gráfico por canal";
 const MOVER_VENTAS_WEB = true;
 const CANAL_WEB = "Venta Web";
 const VENDEDOR_WEB = "Venta Web";
@@ -2564,7 +2564,10 @@ function renderDatos(datos) {
     donut("ch-canal", agrupar(datos, "vendedor", true).slice(0, 10), "vendedor");
   } else {
     tituloGrafico("canal", "Contribución por Canal", "");
-    donut("ch-canal", porCanal.slice(0, 10), "canal");
+    // El gráfico usa los canales tal como vienen de Odoo, no la bolsa de la
+    // tabla: al tocar una porción se filtra por ese canal, y "Consumidor
+    // Final" como bolsa filtraría de menos.
+    donut("ch-canal", agrupar(datos, "canal", true).slice(0, 10), "canal");
   }
 
   const enCat = filtros.categorias.length === 1 ? filtros.categorias[0] : "";
