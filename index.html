@@ -760,7 +760,8 @@ const SHEET_SEGUIMIENTO_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1v
 // Si queda vacía, el botón igual funciona pero solo guarda en ESTE navegador.
 const CONTACTOS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbyiC15vtSqNf_SoMxonT_nbrFK4OGoVAz7SkO_DrxraK2uh4ErOYhbN98UglGLCuUJqDw/exec';
 const CONTACTOS_CLAVE = '';   // solo si se puso una clave en el .gs
-// 🤝 Convenios con gimnasios (GTC, BIGG, RM, CG Performance, MBARETE BOX). Los datos salen del
+// 🤝 Convenios con gimnasios (GTC, BIGG, RM, CG Performance, MBARETE BOX,
+// MBURUCUYA FITNESS CENTER). Los datos salen del
 // tablero de convenios (Apps Script de la planilla «Panel GTC · Ventas con cupón
 // Vitalica»), que ya trae de Odoo SOLO las facturas con cupón y calcula la
 // comisión de cada convenio. Se muestran arriba de la página de este canal.
@@ -786,7 +787,8 @@ const CUPON_A_CONVENIO = [
   { cupon: "GTC",  convenio: "Garage Cross" },
   { cupon: "BIGG", convenio: "BIGG" },
   { cupon: "RM",   convenio: "RM" },
-  { cupon: "MBARETE", convenio: "MBARETE BOX" }
+  { cupon: "MBARETE", convenio: "MBARETE BOX" },
+  { cupon: "MBURUCUYA", convenio: "MBURUCUYA FITNESS CENTER" }
 ];
 const COMISION_CONVENIO_POR_DEFECTO = 0.15;
 // 🏋️ Cómo se llama cada cupón. El código lo escribe la tienda en la factura
@@ -801,7 +803,8 @@ const CUPON_GIMNASIO = {
   "GTCLAM": "GTC Lambaré", "GTCCAM": "GTC Campo Grande",
   "BIGGHER": "BIGG Herrera", "BIGGCEN": "BIGG Century",
   "BIGGPER": "BIGG La Peregrina", "BIGGSEI": "BIGG Seiferheld",
-  "RMLAM": "RM Lambaré", "MBARETEBOX": "Mbarete Box"
+  "RMLAM": "RM Lambaré", "MBARETEBOX": "Mbarete Box",
+  "MBURUCUYAFIT": "Mburucuya Fitness Center"
 };
 // 🌐 Las ventas que entran por la tienda web no las vendió nadie: las hizo el
 //    cliente solo. Hasta acá caían en el canal y a nombre de quien confirmara la
